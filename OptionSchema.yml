@@ -620,6 +620,7 @@ Options:
         - ppro_slow
         - pentium_ii
         - pentium_iii
+        - pentium_4
         - experimental
       Cycles:
         Type: choice
@@ -966,7 +967,7 @@ Options:
         - microphone
       Preferhfp:
         Type: bool
-        Description: Prefer Bluetooth HFP (Hands-Free Profile) microphone mode. This allows using the microphone of a BT headset but reduces audio quality (typically 8kHz–16kHz telephone quality). When disabled, higher-quality microphones are preferred.
+        Description: Prefer Bluetooth HFP (Hands-Free Profile) microphone mode. This allows using the microphone of a BT headset but reduces audio quality (typically 8kHz-16kHz telephone quality). When disabled, higher-quality microphones are preferred.
         Default: "false"
       Dma:
         Type: choice
@@ -1140,7 +1141,7 @@ Options:
         - microphone
       Preferhfp:
         Type: bool
-        Description: Prefer Bluetooth HFP (Hands-Free Profile) microphone mode. This allows using the microphone of a BT headset but reduces audio quality (typically 8kHz–16kHz telephone quality). When disabled, higher-quality microphones are preferred.
+        Description: Prefer Bluetooth HFP (Hands-Free Profile) microphone mode. This allows using the microphone of a BT headset but reduces audio quality (typically 8kHz-16kHz telephone quality). When disabled, higher-quality microphones are preferred.
         Default: "false"
       Dma:
         Type: choice
@@ -2105,6 +2106,10 @@ Options:
       Dosclipboardapi:
         Type: bool
         Description: 'If set, DOS APIs for communications with the Windows clipboard will be enabled for shared clipboard communications. Caution: Enabling this API may cause some programs to think they are running under Windows'
+        Default: "false"
+      Utf8filenames:
+        Type: bool
+        Description: If set, host files whose names have characters that the DOS code page lacks are shown to DOS programs with such a character as "{U+XXXX}" (its Unicode code point in hexadecimal) instead of being hidden, and names written that way are turned back into the characters on the host, so these files can be opened, created, renamed and deleted. A DOS program that knows UTF-8 can also ask for UTF-8 long file names (INT 21h AH=71h) for itself with the AMIS interface ("DOS-UTF8" "NAMES", see src/dos/dos_utf8names.cpp). It is deactivated if the secure mode is enabled.
         Default: "false"
       Dosidleapi:
         Type: bool
