@@ -29,7 +29,7 @@ Options:
         Default: "0"
       Output:
         Type: choice
-        Description: What video system to use for output (surface = software (SDL_Surface); openglnb = OpenGL nearest; openglpp = OpenGL perfect; ttf = TrueType font output).
+        Description: What video system to use for output (surface = software (SDL_Surface); openglnb = OpenGL nearest; openglpp = OpenGL perfect; vulkan = Vulkan; ttf = TrueType font output).
         Default: default
         Choices:
         - default
@@ -39,6 +39,7 @@ Options:
         - openglnb
         - openglhq
         - openglpp
+        - vulkan
       Videodriver:
         Type: string
         Description: Forces a video driver (e.g. windib/windows, directx, x11, fbcon, dummy, etc) for the SDL library to use.
@@ -189,6 +190,10 @@ Options:
         Type: bool
         Description: Whether to show the menu bar (if supported). Default true.
         Default: "true"
+      Menupausesemulation:
+        Type: bool
+        Description: If set, emulation stops while a menu of the menu bar is open. If not set, the emulated system keeps running. This applies to the menus that DOSBox-X draws itself (for example on Linux), not to the native menus of Windows and macOS. With some outputs (Direct3D, Game Link, or OpenGL with a GLSL shader) emulation always stops.
+        Default: "false"
   Render:
     DisplayName: Rendering and Scaling
     Description: Scalers, aspect correction, frame skipping and shader selection.
@@ -351,6 +356,13 @@ Options:
         - Tweed
         - Valentine
         - Wingtips
+      Configurationtoolfont:
+        Type: choice
+        Description: 'Font for the configuration tool. proportional: variable-width fonts like those of Windows 3.1 (default). monospace: the VGA text mode font.'
+        Default: proportional
+        Choices:
+        - proportional
+        - monospace
       Dpiaware:
         Type: choice
         Description: Set this option (auto by default) to indicate to your OS that DOSBox-X is DPI aware. If it is not set, Windows Vista/7/8/10 and higher may upscale the DOSBox-X window on higher resolution monitors which is probably not what you want.
@@ -467,6 +479,7 @@ Options:
         - ega200
         - jega
         - mcga
+        - mcga200
         - vgaonly
         - svga_s3
         - svga_s386c928
@@ -479,6 +492,8 @@ Options:
         - svga_s3trio64v+
         - svga_s3virge
         - svga_s3virgevx
+        - svga_s3virgedx
+        - svga_s3virgegx
         - svga_et3000
         - svga_et4000
         - svga_paradise
@@ -561,7 +576,7 @@ Options:
     Options:
       Core:
         Type: choice
-        Description: CPU Core used in emulation. auto will switch to dynamic if available and appropriate. For the dynamic core, both dynamic_x86 and dynamic_rec are supported (dynamic_x86 is preferred). Windows 95 or other preemptive multitasking OSes will not work with the dynamic_rec core.
+        Description: 'CPU Core used in emulation. auto will switch to dynamic if available and appropriate. For the dynamic core, both dynamic_x86 and dynamic_rec are supported (dynamic_x86 is preferred). dynamic_rec runs Windows 95/98 on x86 and 64-bit ARM hosts; on other hosts it switches to the normal core while a booted guest OS has paging enabled (see "use dynamic core with paging on"). kvm runs guest code with hardware virtualization (Linux KVM). It is experimental and only in builds made with --enable-kvm. Windows 95/98 must be patched with patcher9x (https://github.com/JHRobotics/patcher9x) to run with the kvm setting: they have bugs that show on modern host CPUs (a missing TLB flush, timing loops), and programs or Windows itself crash now and then without it. Windows 95 without the patch stops with "Windows protection error" while it starts, unless cycles is low then: use "cycles=fixed 30000" and set cycles to max once the desktop is there.'
         Default: auto
         Choices:
         - auto
@@ -572,6 +587,7 @@ Options:
         - normal
         - full
         - simple
+        - kvm
       Fpu:
         Type: choice
         Description: Enable FPU emulation
@@ -599,12 +615,14 @@ Options:
         Default: "true"
       Cputype:
         Type: choice
-        Description: CPU Type used in emulation. "auto" emulates a 486 which tolerates Pentium instructions. "experimental" enables newer instructions not normally found in the CPU types emulated by DOSBox-X, such as FISTTP.
+        Description: 'CPU Type used in emulation. "auto" emulates a 486 which tolerates Pentium instructions. "experimental" enables newer instructions not normally found in the CPU types emulated by DOSBox-X, such as FISTTP. "v20" is the NEC V20, an 8086 with the 80186 instructions, some of its own and an 8080 mode. It has its own core, the core setting has no effect on it. "v30" is the NEC V30, which runs the same instructions on the 16-bit bus of the 8086. In PC-98 mode the BIOS and port 42h report a V30 with either of them. "k6" and "k6_2" are the AMD K6 and K6-2: a Pentium MMX with SYSCALL, and 3DNow! in the K6-2. "opteron" is the first AMD Opteron: SSE2, 3DNow! with its extensions, SYSCALL and NX, and the 64-bit mode. "core_i7" is the first Intel Core i7, a 64-bit CPU with SSE up to SSE4.2, POPCNT and CMPXCHG16B, which later 64-bit systems need. In 64-bit mode core=kvm is the fastest, it needs a host with that mode. On 64-bit x86 hosts the dynamic cores translate 64-bit code. With other settings, and on other hosts, a slow interpreter runs it.'
         Default: auto
         Choices:
         - auto
         - "8086"
         - 8086_prefetch
+        - v20
+        - v30
         - "80186"
         - 80186_prefetch
         - "286"
@@ -617,9 +635,14 @@ Options:
         - 486_prefetch
         - pentium
         - pentium_mmx
+        - k6
+        - k6_2
         - ppro_slow
         - pentium_ii
         - pentium_iii
+        - pentium_4
+        - opteron
+        - core_i7
         - experimental
       Cycles:
         Type: choice
@@ -637,6 +660,10 @@ Options:
         Type: int
         Description: Setting it lower than 100 will be a percentage.
         Default: "20"
+      Backgroundthrottle:
+        Type: bool
+        Description: Reduce CPU cycles and suspend automatic cycle adjustment when DOSBox-X loses focus. Set to false to keep automatic cycle adjustment active in the background. Does not change window priority, pause behavior or Turbo mode.
+        Default: "true"
       Turbo:
         Type: bool
         Description: Enables Turbo (Fast Forward) mode to speed up operations.
@@ -693,7 +720,7 @@ Options:
         - auto
       Scanlinerenderondemand:
         Type: choice
-        Description: Render video output at vsync or when something is changed mid frame, instead of stopping to render every scanline. This may provide a performance benefit to most DOS games. However this may also break timing-dependent game or Demoscene effects. Default is auto, which will turn it off for VGA modes and turn it on for SVGA modes.
+        Description: Render video output at vsync or when something is changed mid frame, instead of stopping to render every scanline. This may provide a performance benefit to most DOS games. However this may also break timing-dependent game or Demoscene effects. Default is auto, which will turn it off for VGA modes and turn it on for SVGA modes, and on for EGA and VGA with the KVM core.
         Default: auto
         Choices:
         - "true"
@@ -896,7 +923,7 @@ Options:
     Options:
       Sbtype:
         Type: choice
-        Description: Type of Sound Blaster to emulate. 'gb' is Game Blaster. 'awe32' is Creative Sound Blaster 16 plus EMU8000 wavetable synthesizer. 'pas', 'pasplus' and 'pas16' are the Media Vision Pro AudioSpectrum, Pro AudioSpectrum Plus and Pro AudioSpectrum 16 (first card only). The original PAS has no Sound Blaster mode; it uses irq= and dma= for its own PCM. The Plus and 16 start their Sound Blaster 2.0 emulation at sbbase=, irq= and dma=, and MVSOUND.SYS can move it.
+        Description: "Type of Sound Blaster to emulate. 'gb' is Game Blaster. 'sb16pnp' is the Sound Blaster 16 PnP: the Sound Blaster 16 with DSP version 4.13. 'sb16vibra16s' is the Creative ViBRA16S, emulated as 'sb16vibra' (the ViBRA16C) with its own PnP ID. 'awe32' is Creative Sound Blaster 16 plus EMU8000 wavetable synthesizer. 'awe64' is the Sound Blaster AWE64: the same emulation with DSP version 4.16. 'awe64gold' is the Sound Blaster AWE64 Gold, as 'awe64'. The real card has 4 MB of sample RAM (memsize=4096 in [emu8k]). 'sb32' is the Sound Blaster 32: the same emulation with DSP version 4.13. The real card has no sample RAM of its own (set memsize=0 in [emu8k] for that). With ISA Plug & Play (isapnpbios) 'sb16vibra', 'sb16vibra16s', 'sb16pnp', 'awe32', 'sb32', 'awe64' and 'awe64gold' are Plug & Play cards. 'sb16tandy' is the Sound Blaster 16 made for Tandy, which reports its IRQ and DMA channels at base+404h (624h), as Tandy's multimedia setup expects; the other SB16 types have nothing at that port. 'pas', 'pasplus' and 'pas16' are the Media Vision Pro AudioSpectrum, Pro AudioSpectrum Plus and Pro AudioSpectrum 16 (first card only). The original PAS has no Sound Blaster mode; it uses irq= and dma= for its own PCM. The Plus and 16 start their Sound Blaster 2.0 emulation at sbbase=, irq= and dma=, and MVSOUND.SYS can move it. See also 'pas driver', 'pas irq' and 'pas dma'."
         Default: sb16
         Choices:
         - sb1
@@ -908,8 +935,14 @@ Options:
         - sbpro1
         - sbpro2
         - sb16
+        - sb16pnp
         - sb16vibra
+        - sb16vibra16s
+        - sb16tandy
         - awe32
+        - awe64
+        - awe64gold
+        - sb32
         - gb
         - ess688
         - ess1688
@@ -957,7 +990,7 @@ Options:
         Default: "false"
       Recordingsource:
         Type: choice
-        Description: 'Audio source to use when guest is recording audio. Options: silence, hiss, 1khz tone, or microphone (Windows WASAPI input).'
+        Description: 'Audio source to use when guest is recording audio. Options: silence, hiss, 1khz tone, or microphone (that of the host, if the build supports it).'
         Default: silence
         Choices:
         - silence
@@ -966,7 +999,7 @@ Options:
         - microphone
       Preferhfp:
         Type: bool
-        Description: Prefer Bluetooth HFP (Hands-Free Profile) microphone mode. This allows using the microphone of a BT headset but reduces audio quality (typically 8kHz–16kHz telephone quality). When disabled, higher-quality microphones are preferred.
+        Description: Prefer Bluetooth HFP (Hands-Free Profile) microphone mode. This allows using the microphone of a BT headset but reduces audio quality (typically 8kHz-16kHz telephone quality). When disabled, higher-quality microphones are preferred.
         Default: "false"
       Dma:
         Type: choice
@@ -992,6 +1025,47 @@ Options:
         - "6"
         - "7"
         - "-1"
+      Pasdriver:
+        Type: choice
+        Description: "Built-in DOS driver for the Pro AudioSpectrum cards, in place of Media Vision's MVSOUND.SYS. Many DOS games only find the card with it. \"auto\" is \"true\" if sbtype= is 'pas', 'pasplus' or 'pas16'. If you load MVSOUND.SYS as well, it takes the place of the built-in driver. Volume keys, as with MVSOUND.SYS: Ctrl+Alt+U louder, Ctrl+Alt+D quieter, Ctrl+Alt+M mute. The driver is not available to a guest operating system."
+        Default: auto
+        Choices:
+        - "true"
+        - "false"
+        - "1"
+        - "0"
+        - auto
+      Pasirq:
+        Type: choice
+        Description: The IRQ of the Pro AudioSpectrum Plus and 16 for their own sound, which is not the one of their Sound Blaster (irq=). "auto" is 5 for 'pasplus' and 10 for 'pas16'. 'pas' uses irq=. MVSOUND.SYS sets its own (option Q:).
+        Default: auto
+        Choices:
+        - auto
+        - "2"
+        - "3"
+        - "4"
+        - "5"
+        - "6"
+        - "7"
+        - "9"
+        - "10"
+        - "11"
+        - "12"
+        - "14"
+        - "15"
+      Pasdma:
+        Type: choice
+        Description: The DMA channel of the Pro AudioSpectrum Plus and 16 for their own sound, which is not the one of their Sound Blaster (dma=). "auto" is 3. 'pas' uses dma=. MVSOUND.SYS sets its own (option D:).
+        Default: auto
+        Choices:
+        - auto
+        - "0"
+        - "1"
+        - "2"
+        - "3"
+        - "5"
+        - "6"
+        - "7"
       Enablespeaker:
         Type: bool
         Description: Start the DOS virtual machine with the Sound Blaster speaker enabled. Sound Blaster Pro and older cards have a speaker disable/enable command. Normally the card boots up with the speaker disabled. If a DOS game or demo attempts to play without enabling the speaker, set this option to true to compensate. This setting has no meaning if emulating a Sound Blaster 16 card.
@@ -1070,7 +1144,7 @@ Options:
     Options:
       Sbtype:
         Type: choice
-        Description: Type of Sound Blaster to emulate. 'gb' is Game Blaster. 'awe32' is Creative Sound Blaster 16 plus EMU8000 wavetable synthesizer. 'pas', 'pasplus' and 'pas16' are the Media Vision Pro AudioSpectrum, Pro AudioSpectrum Plus and Pro AudioSpectrum 16 (first card only). The original PAS has no Sound Blaster mode; it uses irq= and dma= for its own PCM. The Plus and 16 start their Sound Blaster 2.0 emulation at sbbase=, irq= and dma=, and MVSOUND.SYS can move it.
+        Description: "Type of Sound Blaster to emulate. 'gb' is Game Blaster. 'sb16pnp' is the Sound Blaster 16 PnP: the Sound Blaster 16 with DSP version 4.13. 'sb16vibra16s' is the Creative ViBRA16S, emulated as 'sb16vibra' (the ViBRA16C) with its own PnP ID. 'awe32' is Creative Sound Blaster 16 plus EMU8000 wavetable synthesizer. 'awe64' is the Sound Blaster AWE64: the same emulation with DSP version 4.16. 'awe64gold' is the Sound Blaster AWE64 Gold, as 'awe64'. The real card has 4 MB of sample RAM (memsize=4096 in [emu8k]). 'sb32' is the Sound Blaster 32: the same emulation with DSP version 4.13. The real card has no sample RAM of its own (set memsize=0 in [emu8k] for that). With ISA Plug & Play (isapnpbios) 'sb16vibra', 'sb16vibra16s', 'sb16pnp', 'awe32', 'sb32', 'awe64' and 'awe64gold' are Plug & Play cards. 'sb16tandy' is the Sound Blaster 16 made for Tandy, which reports its IRQ and DMA channels at base+404h (624h), as Tandy's multimedia setup expects; the other SB16 types have nothing at that port. 'pas', 'pasplus' and 'pas16' are the Media Vision Pro AudioSpectrum, Pro AudioSpectrum Plus and Pro AudioSpectrum 16 (first card only). The original PAS has no Sound Blaster mode; it uses irq= and dma= for its own PCM. The Plus and 16 start their Sound Blaster 2.0 emulation at sbbase=, irq= and dma=, and MVSOUND.SYS can move it. See also 'pas driver', 'pas irq' and 'pas dma'."
         Default: none
         Choices:
         - sb1
@@ -1082,8 +1156,14 @@ Options:
         - sbpro1
         - sbpro2
         - sb16
+        - sb16pnp
         - sb16vibra
+        - sb16vibra16s
+        - sb16tandy
         - awe32
+        - awe64
+        - awe64gold
+        - sb32
         - gb
         - ess688
         - ess1688
@@ -1131,7 +1211,7 @@ Options:
         Default: "false"
       Recordingsource:
         Type: choice
-        Description: 'Audio source to use when guest is recording audio. Options: silence, hiss, 1khz tone, or microphone (Windows WASAPI input).'
+        Description: 'Audio source to use when guest is recording audio. Options: silence, hiss, 1khz tone, or microphone (that of the host, if the build supports it).'
         Default: silence
         Choices:
         - silence
@@ -1140,7 +1220,7 @@ Options:
         - microphone
       Preferhfp:
         Type: bool
-        Description: Prefer Bluetooth HFP (Hands-Free Profile) microphone mode. This allows using the microphone of a BT headset but reduces audio quality (typically 8kHz–16kHz telephone quality). When disabled, higher-quality microphones are preferred.
+        Description: Prefer Bluetooth HFP (Hands-Free Profile) microphone mode. This allows using the microphone of a BT headset but reduces audio quality (typically 8kHz-16kHz telephone quality). When disabled, higher-quality microphones are preferred.
         Default: "false"
       Dma:
         Type: choice
@@ -1319,6 +1399,15 @@ Options:
         - "5"
         - "6"
         - "7"
+      Recordingsource:
+        Type: choice
+        Description: 'Audio source for the GF1 sampling input when the guest records with the Gravis Ultrasound (including SBOS). Options: silence, hiss, 1khz tone, or microphone (that of the host, if the build supports it).'
+        Default: silence
+        Choices:
+        - silence
+        - hiss
+        - 1khz tone
+        - microphone
       Gustype:
         Type: choice
         Description: Type of Gravis Ultrasound to emulate. classic Original Gravis Ultrasound chipset classic37 Original Gravis Ultrasound with ICS Mixer (rev 3.7) max Gravis Ultrasound MAX emulation (with CS4231 codec) interwave Gravis Ultrasound Plug & Play (interwave)
@@ -1553,13 +1642,30 @@ Options:
     Options:
       Voodoo_card:
         Type: choice
-        Description: Enable support for the 3dfx Voodoo card.
+        Description: 'Enable support for the 3dfx Voodoo card. software: Emulated in software. opengl: Rendered with OpenGL, with output=opengl (otherwise in software). vulkan: Rendered with Vulkan, with output=vulkan (otherwise in software). direct3d: Rendered with Direct3D, with output=direct3d (Windows; otherwise in software). direct3d11: Rendered with Direct3D 11, with output=direct3d11 (Windows; otherwise in software). metal: Rendered with Metal, with output=metal (macOS; otherwise in software). auto: OpenGL, Vulkan, Direct3D, Direct3D 11 or Metal for the output in use, otherwise software. false: No 3dfx Voodoo card.'
         Default: auto
         Choices:
         - "false"
         - software
         - opengl
+        - vulkan
         - auto
+      Voodoo_resolution:
+        Type: choice
+        Description: 'Resolution the OpenGL 3dfx emulation (voodoo_card=opengl or auto, with output=opengl) renders at: native: The resolution of the 3dfx video mode. double: Twice the resolution of the 3dfx video mode, horizontally and vertically. display: The size of the area DOSBox-X shows the 3dfx video mode in. It changes with it when the window is resized or made fullscreen. It is never less than the 3dfx video mode, horizontally or vertically.'
+        Default: native
+        Choices:
+        - native
+        - double
+        - display
+      Voodoo_multithreading:
+        Type: bool
+        Description: Render the 3dfx Voodoo card in software (voodoo_card=software, or when it can't be rendered with OpenGL or Vulkan) with several threads, as set by voodoo_threads.
+        Default: "true"
+      Voodoo_threads:
+        Type: string
+        Description: 'The number of threads the 3dfx Voodoo card is rendered in software with (voodoo_multithreading), at most 64. auto: half of the CPUs, at most 8. With 1 (or less than 2 CPUs), it is rendered on the emulation thread as without multithreading.'
+        Default: auto
       Voodoo_maxmem:
         Type: bool
         Description: Specify whether to enable maximum memory size for the Voodoo card. If set (on by default), the memory size will be 12MB (4MB front buffer + 2x4MB texture units) Otherwise, the memory size will be the standard 4MB (2MB front buffer + 1x2MB texture unit)
@@ -1591,7 +1697,7 @@ Options:
     Options:
       Ipx:
         Type: bool
-        Description: Enable ipx over UDP/IP emulation.
+        Description: Enable ipx over UDP/IP emulation. Use the IPXNET command to connect to other DOSBox-X instances. Without an IPXNET connection, DOS programs use IPX over the NE2000 Ethernet emulation if ne2000=true and backend=ethnet are set in the [ne2000] section and the ETHNET command has connected it to another DOSBox-X instance.
         Default: "false"
   Ne2000:
     DisplayName: NE2000 Ethernet
@@ -1599,21 +1705,55 @@ Options:
       An emulated NE2000 card, for DOS games and applications that speak TCP/IP through a packet driver rather than IPX.
     Options:
       Ne2000:
-        Type: bool
-        Description: Enable NE2000 Ethernet emulation. Either pcap or slirp backend can be used, switchable via "backend" option. Settings for the pcap and slirp backends can be found in the [ethernet, pcap] and [ethernet, slirp] sections. Once properly set, load the NE2000 packet driver inside DOSBox-X with base address and interrupt specified below.
+        Type: choice
+        Description: 'Enable NE2000 Ethernet emulation. Either pcap or slirp backend can be used, switchable via "backend" option. Settings for the pcap and slirp backends can be found in the [ethernet, pcap] and [ethernet, slirp] sections. DOS programs can use the built-in packet driver (see "packet driver" below), or a driver for the card with the base address and interrupt specified below. The original NE2000. It has no link status, what the guest sends without a link is lost. rtl8019as: Realtek RTL8019AS, a common NE2000 clone. Its configuration registers show whether there is a link, and can power down the card. rtl8019aspnp: The same as an ISA Plug & Play card, which Windows detects by itself and can move to another I/O base and IRQ. Needs the ISA Plug & Play emulation (isapnpbios or isapnpport in the [cpu] section). rtl8029as: Realtek RTL8029AS, a PCI card. Windows 98 and later detect it by themselves. Needs enable pci bus=true in the [dosbox] section. Windows 95 has no driver for it, add its NE2000 Compatible adapter with the values of nicbase and nicirq. The IRQ stays at nicirq, so choose one that no other device uses, for example 10. rtl8139: Realtek RTL8139C, a PCI card for 10 and 100 Mbit/s. Windows 2000 and later come with a driver, also the 64-bit versions, which have none for the others. Windows 98 needs the driver from Realtek. Also needs enable pci bus=true and a free IRQ. The built-in network drivers for DOS (see "packet driver" below) work with it, NE2000.COM does not. In PC-98 mode this setting is not used. The card is a Melco LGY-98, a C-bus card with the same chip, which needs an LGY-98 driver. With the ethnet backend there is a link if the ETHNET command has connected it to another DOSBox-X whose network card is in use.'
         Default: "false"
+        Choices:
+        - ne2000
+        - rtl8019as
+        - rtl8019aspnp
+        - rtl8029as
+        - rtl8139
+      Cardtype:
+        Type: string
+        Description: The network card to emulate. The guest can use a NE2000 driver for all of them but the rtl8139.
+        Default: ne2000
       Nicbase:
         Type: int
-        Description: The base address of the NE2000 board.
+        Description: 'The base address of the NE2000 board. ISA cards can use 260, 280, 300, 320, 340 or 380, the PCI card rtl8029as any from 200 to FFE0. The rtl8139 has 256 ports and can use 1000 to FF00. Below that, also with the default, it is at DC00. PC-98 mode: 00D0, 10D0, 20D0, 30D0, 40D0, 50D0, 60D0 or 70D0. Anything else, also the default, is 10D0.'
         Default: "300"
       Nicirq:
         Type: int
-        Description: The interrupt it uses. Note serial2 uses IRQ3 as default.
+        Description: 'The interrupt it uses. Note serial2 uses IRQ3 as default. PC-98 mode: 3 (INT 0 of the C-bus), 5 (INT 1) or 12 (INT 5).'
         Default: "3"
       Macaddr:
         Type: string
         Description: The MAC address the emulator will use for its network adapter. If you have multiple DOSBox-Xes running on the same network, this has to be changed for each. AC:DE:48 is an address range reserved for private use, so modify the last three number blocks, e.g. AC:DE:48:88:99:AB. Default setting is 'random' which randomly chooses a MAC address.
         Default: random
+      Packetdriver:
+        Type: bool
+        Description: Built-in packet driver for DOS programs, which send and receive Ethernet packets with it. No driver for the card is needed. Set to false to load your own network driver instead, such as NE2000.COM from drive Z:, or an NDIS driver. It is not available to a guest operating system.
+        Default: "true"
+      Packetdriverinterrupt:
+        Type: int
+        Description: The software interrupt of the built-in packet driver, 60 to 7E (hexadecimal). Not 67 (EMS) and 6F to 77. Most programs find it by themselves.
+        Default: "60"
+      Odi:
+        Type: bool
+        Description: Built-in Novell ODI interface for DOS protocol stacks, such as Novell's IPXODI.COM. It takes the place of LSL.COM and the ODI driver of the network card, do not load these. It can be used at the same time as the built-in packet driver. It is not available to a guest operating system.
+        Default: "false"
+      Odiframetypes:
+        Type: string
+        Description: 'The Ethernet frame types of the ODI interface: 802.2, 802.3, ethernet_ii and snap, each one at most once. The order gives the board numbers, the first one is board #1. Protocol stacks normally use the first board that is suitable. NET.CFG can select another one, for example with "bind #2" below "protocol IPXODI".'
+        Default: 802.2 802.3 ethernet_ii snap
+      Ndis:
+        Type: bool
+        Description: Built-in Microsoft NDIS 2.0 interface for DOS protocol drivers, such as MSIPX. It takes the place of PROTMAN.DOS and the NDIS driver of the network card, do not load these. Load the protocol driver with the DEVICE command, then run NETBIND. It can be used at the same time as the built-in packet driver and ODI interface. It is not available to a guest operating system.
+        Default: "false"
+      Ndisprotocol_ini:
+        Type: string
+        Description: DOS path of the configuration file of the NDIS drivers. It needs the section of the protocol driver. The section that "bindings" of the protocol driver names stands for the network card. It does not have to exist, and its settings are not used.
+        Default: C:\PROTOCOL.INI
       Backend:
         Type: choice
         Description: The backend (either pcap or slirp is supported) used for the NE2000 Ethernet emulation. If set to "auto", then "slirp" is selected when available, otherwise "pcap" is selected when available. NE2000 Ethernet emulation will be disabled if no backend is available (or the specified backend if unavailable).
@@ -1669,7 +1809,7 @@ Options:
     Options:
       Serial1:
         Type: choice
-        Description: 'serial1-9 -- set type of device connected to the serial (COM) port. Can be disabled, dummy, file, modem, nullmodem, directserial. Additional parameters must be in the same line in the form of parameter:value. Parameter for all types is irq (optional). for file: specify an output file Additional parameters: timeout:<milliseconds> = how long to wait before closing the file on inactivity (default:0), squote to use single quotes instead of double quotes for quoted program commands. shellhide to hide the command window when opening programs on the Windows platform. openwith:<program>: start a program to open the output file. openerror:<program>: start a program to open the output file if an error had occurred. multiplier:<x>: Actual baud rate is the programmed rate times X to allow rates higher than 115200. Example: serial1=file file:output1.txt timeout:1000 openwith:notepad for directserial: realport (required), rxdelay (optional). (realport:COM1 realport:ttyS0). for modem: listenport (optional). for nullmodem: server, rxdelay, txdelay, telnet, usedtr, transparent, port, inhsocket, sock, pipe, nonlocal (all optional). connections are limited to localhost unless you specify nonlocal:1 "sock" parameter specifies the transport used by both sides of the connection. 0 for TCP, 1 for ENet reliable UDP, 2 for a local named pipe / UNIX socket (lowest latency, same host only). With sock:2 the endpoint is a path: server:<path> as a client, or pipe:<path> as a server. Example: serial1=modem listenport:5000 sock:1 Note: COM1-4 are standard COM ports in DOS, whereas COM5-9 are extended COM ports. You can optionally specify base addresses and IRQs for them with base: and irq: options. Serial port settings can also be changed via the built-in SERIAL command.'
+        Description: 'serial1-9 -- set type of device connected to the serial (COM) port. Can be disabled, dummy, file, modem, nullmodem, directserial. Additional parameters must be in the same line in the form of parameter:value. Parameter for all types is irq (optional). for file: specify an output file Additional parameters: timeout:<milliseconds> = how long to wait before closing the file on inactivity (default:0), squote to use single quotes instead of double quotes for quoted program commands. shellhide to hide the command window when opening programs on the Windows platform. openwith:<program>: start a program to open the output file. openerror:<program>: start a program to open the output file if an error had occurred. multiplier:<x>: Actual baud rate is the programmed rate times X to allow rates higher than 115200. Example: serial1=file file:output1.txt timeout:1000 openwith:notepad for directserial: realport (required), rxdelay, lowlatency, rib (optional). (realport:COM1 realport:ttyS0). lowlatency:1 asks the host driver to pass data and line changes on at once (Linux: USB adapters such as FTDI drop from 16 ms to 1 ms). rib:1 is for Motorola RIB cables (SB9600 bus, Motorola RSS): echoes sent bytes locally, reports the BUSY line (DTR) on CTS/RI, sends each 5-byte message in one burst, and defaults to rxdelay:50 lowlatency:1. Also ribholdoff:<ms> (default 30), ribecho:0, ribburst:0 (send each byte at once). for modem: listenport (optional). for nullmodem: server, rxdelay, txdelay, telnet, usedtr, transparent, port, inhsocket, sock, pipe, nonlocal (all optional). connections are limited to localhost unless you specify nonlocal:1 "sock" parameter specifies the transport used by both sides of the connection. 0 for TCP, 1 for ENet reliable UDP, 2 for a local named pipe / UNIX socket (lowest latency, same host only). With sock:2 the endpoint is a path: server:<path> as a client, or pipe:<path> as a server. Example: serial1=modem listenport:5000 sock:1 Note: COM1-4 are standard COM ports in DOS, whereas COM5-9 are extended COM ports. You can optionally specify base addresses and IRQs for them with base: and irq: options. Serial port settings can also be changed via the built-in SERIAL command.'
         Default: dummy
         Choices:
         - dummy
@@ -1929,11 +2069,11 @@ Options:
         Default: "true"
       Harddrivedataratelimit:
         Type: int
-        Description: Slow down (limit) hard disk throughput. This setting controls the limit in bytes/second. Set to 0 to disable the limit, or -1 (default) to use a reasonable limit. The disk I/O performance as in DOSBox SVN can be achieved by setting this to 0.
+        Description: Slow down (limit) hard disk throughput. This setting controls the limit in bytes/second. Set to 0 to disable the limit, or -1 (default) to use a reasonable limit. For hard disks attached to the IDE emulation it is the rate the data comes off the disk, for direct IDE access and for BIOS disk access (INT 13h, PC-98 INT 1Bh) alike, which also take the seek and rotation time of the drive (see "hard disk instant mode" in the [ide] sections). The disk I/O performance as in DOSBox SVN can be achieved by setting this to 0.
         Default: "-1"
       Floppydrivedataratelimit:
         Type: int
-        Description: Slow down (limit) floppy disk throughput. This setting controls the limit in bytes/second. Set to 0 to disable the limit, or -1 (default) to use a reasonable limit. The disk I/O performance as in DOSBox SVN can be achieved by setting this to 0.
+        Description: Slow down (limit) floppy disk throughput. This setting controls the limit in bytes/second. Set to 0 to disable the limit, or -1 (default) to use a reasonable limit. Floppy disk images (INT 13h) are not affected, they follow the timing of a real floppy drive unless "instant mode" is set in the [fdc, primary] section. The disk I/O performance as in DOSBox SVN can be achieved by setting this to 0.
         Default: "-1"
       Ansi_sys:
         Type: bool
@@ -2106,6 +2246,10 @@ Options:
         Type: bool
         Description: 'If set, DOS APIs for communications with the Windows clipboard will be enabled for shared clipboard communications. Caution: Enabling this API may cause some programs to think they are running under Windows'
         Default: "false"
+      Utf8filenames:
+        Type: bool
+        Description: If set, host files whose names have characters that the DOS code page lacks are shown to DOS programs with such a character as "{U+XXXX}" (its Unicode code point in hexadecimal) instead of being hidden, and names written that way are turned back into the characters on the host, so these files can be opened, created, renamed and deleted. A DOS program that knows UTF-8 can also ask for UTF-8 long file names (INT 21h AH=71h) for itself with the AMIS interface ("DOS-UTF8" "NAMES", see src/dos/dos_utf8names.cpp). It is deactivated if the secure mode is enabled.
+        Default: "false"
       Dosidleapi:
         Type: bool
         Description: If set, DOSBox-X can lower the host system's CPU load when a supported guest program is idle.
@@ -2237,6 +2381,7 @@ Options:
         - direct3d
         - direct3d11
         - metal
+        - vulkan
       Winperc:
         Type: int
         Description: Specifies the window percentage for the TTF output (100 = full screen). Ignored if the ptsize setting is specified.
@@ -2421,6 +2566,15 @@ Options:
         - board26k
         - board86
         - board86c
+      Recordingsource:
+        Type: choice
+        Description: 'Audio source when the guest records with the PCM part of the PC-9801-86 sound board (board86, board86c). Options: silence, hiss, 1khz tone, or microphone (that of the host, if the build supports it).'
+        Default: silence
+        Choices:
+        - silence
+        - hiss
+        - 1khz tone
+        - microphone
       Pc_98enable256_color:
         Type: bool
         Description: Allow 256-color graphics mode if set, disable if not set
@@ -2612,17 +2766,18 @@ Options:
         - "0"
         - "512"
         - "2048"
+        - "4096"
         - "8192"
         - "28672"
   Wss:
     Options:
       Wss:
         Type: bool
-        Description: Enable Windows Sound System (CS4231) emulation.
+        Description: Enable Windows Sound System (CS4231) emulation. In PC-98 mode it is the one of the later PC-9821 models, at port F40h.
         Default: "false"
       Wssbase:
         Type: choice
-        Description: WSS base port. Codec registers are at base+4.
+        Description: WSS base port. Codec registers are at base+4. Not used in PC-98 mode.
         Default: "530"
         Choices:
         - "530"
@@ -2635,10 +2790,12 @@ Options:
         Default: "true"
       Irq:
         Type: choice
-        Description: The initial IRQ number of the Windows Sound System interface
+        Description: The initial IRQ number of the Windows Sound System interface. In PC-98 mode it can be 3, 6, 10 or 12 (INT0, INT2, INT41 or INT5), any other number means 12. The FM board usually has 12 as well.
         Default: "7"
         Choices:
+        - "3"
         - "5"
+        - "6"
         - "7"
         - "9"
         - "10"
@@ -2654,3 +2811,305 @@ Options:
         - "0"
         - "1"
         - "3"
+      Recordingsource:
+        Type: choice
+        Description: "Audio source for the codec's line and microphone inputs when the guest records with the Windows Sound System. Options: silence, hiss, 1khz tone, or microphone (that of the host, if the build supports it)."
+        Default: silence
+        Choices:
+        - silence
+        - hiss
+        - 1khz tone
+        - microphone
+  Audiopci:
+    Options:
+      Type:
+        Type: choice
+        Description: "Ensoniq AudioPCI PCI sound card (needs the PCI bus). It is not a Sound Blaster: under DOS, Ensoniq's drivers provide Sound Blaster compatibility in software. Applies at the next power-on. none: no AudioPCI. es1370: Ensoniq AudioPCI ES1370 (PCI 1274h:5000h), AK4531 codec. es1371: Ensoniq AudioPCI 97 ES1371 (PCI 1274h:1371h revision 02h), AC'97 codec, output at 48 kHz. es1373: Ensoniq ES1373 (PCI 1274h:1371h revision 04h), as the ES1371 with S/PDIF out."
+        Default: none
+        Choices:
+        - none
+        - es1370
+        - es1371
+        - es1373
+      Irq:
+        Type: choice
+        Description: IRQ the card's PCI interrupt (INTA#) is routed to, as a BIOS would route it.
+        Default: "11"
+        Choices:
+        - "3"
+        - "4"
+        - "5"
+        - "7"
+        - "9"
+        - "10"
+        - "11"
+        - "12"
+        - "14"
+        - "15"
+      Recordingsource:
+        Type: choice
+        Description: "Audio source for the codec's microphone and line inputs when the guest records. Options: silence, hiss, 1khz tone, or microphone (that of the host, if the build supports it)."
+        Default: silence
+        Choices:
+        - silence
+        - hiss
+        - 1khz tone
+        - microphone
+  Sblive:
+    Options:
+      Type:
+        Type: choice
+        Description: "Creative Sound Blaster Live! PCI sound card (EMU10K1, needs the PCI bus). Work in progress: wave playback, SoundFont MIDI, recording and save states with Creative's Windows 9x driver work (voice engine, FX8010 DSP); Creative's DOS SB16 emulation (SBEINIT) passes a basic test. Applies at the next power-on. none: no SB Live!. sblive: SB Live! (PCI 1102h:0002h, subsystem 1102h:8061h, CT4760)."
+        Default: none
+        Choices:
+        - none
+        - sblive
+      Irq:
+        Type: choice
+        Description: IRQ the card's PCI interrupt (INTA#) is routed to, as a BIOS would route it.
+        Default: "11"
+        Choices:
+        - "3"
+        - "4"
+        - "5"
+        - "7"
+        - "9"
+        - "10"
+        - "11"
+        - "12"
+        - "14"
+        - "15"
+      Recordingsource:
+        Type: choice
+        Description: "Audio source for the card's AC'97 codec input when the guest records (Wave In) or monitors it. Options: silence, hiss, 1khz tone, or microphone (that of the host, if the build supports it)."
+        Default: silence
+        Choices:
+        - silence
+        - hiss
+        - 1khz tone
+        - microphone
+  Ac97:
+    Options:
+      Type:
+        Type: choice
+        Description: "AC'97 audio of a PC chipset (needs the PCI bus). Windows XP and the 32-bit Windows Vista come with a driver for it. It is not compatible with the Sound Blaster. Applies at the next power-on. none: no AC'97 audio. ich: Intel 82801AA (ICH), PCI 8086h:2415h, with a two channel variable rate codec."
+        Default: none
+        Choices:
+        - none
+        - ich
+      Irq:
+        Type: choice
+        Description: IRQ the PCI interrupt (INTB#) is routed to, as a BIOS would route it.
+        Default: "11"
+        Choices:
+        - "3"
+        - "4"
+        - "5"
+        - "7"
+        - "9"
+        - "10"
+        - "11"
+        - "12"
+        - "14"
+        - "15"
+      Recordingsource:
+        Type: choice
+        Description: "Audio source for the codec's microphone and line inputs when the guest records. Options: silence, hiss, 1khz tone, or microphone (that of the host, if the build supports it)."
+        Default: silence
+        Choices:
+        - silence
+        - hiss
+        - 1khz tone
+        - microphone
+  Hdaudio:
+    Options:
+      Type:
+        Type: choice
+        Description: 'High Definition Audio of a PC chipset (needs the PCI bus). Windows Vista and later come with a driver for it. It is not compatible with the Sound Blaster. Applies at the next power-on. none: no High Definition Audio. ich6: Intel ICH6, PCI 8086h:2668h, with a codec that has a line output, a line input and a microphone.'
+        Default: none
+        Choices:
+        - none
+        - ich6
+      Irq:
+        Type: choice
+        Description: IRQ the PCI interrupt (INTA#) is routed to, as a BIOS would route it.
+        Default: "11"
+        Choices:
+        - "3"
+        - "4"
+        - "5"
+        - "7"
+        - "9"
+        - "10"
+        - "11"
+        - "12"
+        - "14"
+        - "15"
+      Recordingsource:
+        Type: choice
+        Description: 'Audio source for the line input and the microphone when the guest records. Options: silence, hiss, 1khz tone, or microphone (that of the host, if the build supports it).'
+        Default: silence
+        Choices:
+        - silence
+        - hiss
+        - 1khz tone
+        - microphone
+  Imfc:
+    Options:
+      Imfc:
+        Type: bool
+        Description: Enable the IBM Music Feature Card (disabled by default).
+        Default: "false"
+      Imfc_base:
+        Type: choice
+        Description: The IO base address of the IBM Music Feature Card (2A20 by default).
+        Default: 2a20
+        Choices:
+        - 2a20
+        - 2a30
+      Imfc_irq:
+        Type: choice
+        Description: The IRQ number of the IBM Music Feature Card (3 by default).
+        Default: "3"
+        Choices:
+        - "2"
+        - "3"
+        - "4"
+        - "5"
+        - "6"
+        - "7"
+  Scsi:
+    Options:
+      Type:
+        Type: choice
+        Description: "SCSI host adapter to emulate. IMGMOUNT attaches CD-ROM and hard disk images to it with -scsi and the SCSI ID (0-6). Windows NT 3.1 needs this: it supports SCSI CD-ROM drives, but not IDE (ATAPI) ones. none: no SCSI host adapter. aha1542b: Adaptec AHA-1542B, ISA bus master. Windows NT, Windows 95/98 and OS/2 come with a driver for it, the driver for DOS is ASPI4DOS.SYS. Not available in PC-98 mode. The card's BIOS is not emulated. aha1542cp: The same as an ISA Plug & Play card, which Windows 95/98 detects by itself and can move to another I/O base, IRQ and DMA channel. Needs the ISA Plug & Play emulation (isapnpbios or isapnpport in the [cpu] section). Its floppy controller is not emulated. aha1520: Adaptec AHA-1520, a simpler ISA card (AIC-6260 chip) whose driver moves the data itself. Windows NT, Windows 95/98 and Linux (aha152x) come with a driver for it, the driver for DOS is ASPI2DOS.SYS. Not available in PC-98 mode. The card's BIOS is not emulated. aha1520pnp: The same as an ISA Plug & Play card (AIC-6360 chip), which Windows 95/98 detects by itself and can move to another I/O base and IRQ. Needs the ISA Plug & Play emulation (isapnpbios or isapnpport in the [cpu] section). am53c974: AMD PCscsi, a PCI bus master. Windows 98, 2000 and XP detect it by themselves, during their installation too, and come with a driver, as does Linux. Needs the PCI bus (enable pci bus in the [dosbox] section). Not available in PC-98 mode. The card's BIOS is not emulated. bt948: BusLogic BT-948, a PCI bus master that carries out whole commands, like the aha1542b but without its limit of 16 MB. Windows 98 and 2000 and Linux (BusLogic) come with a driver for it, as does Windows NT 3.1, which needs a setting of \"iobase\". The driver for DOS is BTDOSM.SYS. Windows XP has none. Needs the PCI bus. Not available in PC-98 mode. The card's BIOS is not emulated."
+        Default: none
+        Choices:
+        - none
+        - aha1542b
+        - aha1542cp
+        - aha1520
+        - aha1520pnp
+        - am53c974
+        - bt948
+      Aspi:
+        Type: choice
+        Description: Built-in ASPI manager, with which DOS and Windows 3.1 programs talk to the SCSI devices. It takes the place of ASPI4DOS.SYS or ASPI2DOS.SYS, do not load these. "auto" is "true" if there is a host adapter (see "type"). It works with every type of host adapter. It is not available to a guest operating system. Windows programs also need WINASPI.DLL and, in 386 enhanced mode, VASPID.386 in the SYSTEM directory of Windows. They come with SCSI cards and programs. Windows loads VASPID.386 by itself, as with the DOS drivers.
+        Default: auto
+        Choices:
+        - "true"
+        - "false"
+        - "1"
+        - "0"
+        - auto
+      Iobase:
+        Type: choice
+        Description: "I/O base of the SCSI host adapter, 0 for the default. aha1542b, aha1542cp: 330, 334 (default), 230, 234, 130 or 134. The real card's default is 330, which the MPU-401 MIDI interface uses too. aha1520, aha1520pnp: 340 (default) or 140. am53c974: always the default, the guest can move the card. bt948: 0 for the PCI address only, which the guest can move. With one of the addresses of the aha1542b the card is there too, for drivers that look for a card on the ISA bus, as Windows NT 3.1 does (330 or 334)."
+        Default: "0"
+        Choices:
+        - "0"
+        - "340"
+        - "140"
+        - "330"
+        - "334"
+        - "230"
+        - "234"
+        - "130"
+        - "134"
+      Irq:
+        Type: choice
+        Description: IRQ of the SCSI host adapter. The aha1520 and aha1520pnp can only use 9 to 12, the aha1542cp all but 9.
+        Default: "11"
+        Choices:
+        - "9"
+        - "10"
+        - "11"
+        - "12"
+        - "14"
+        - "15"
+      Dma:
+        Type: choice
+        Description: DMA channel the aha1542b and aha1542cp (5 to 7 only) use to take the bus. The real card's default is 5, which the Sound Blaster 16 uses too.
+        Default: "6"
+        Choices:
+        - "0"
+        - "5"
+        - "6"
+        - "7"
+  Sata:
+    Options:
+      Type:
+        Type: choice
+        Description: 'Serial ATA controller to emulate. IMGMOUNT attaches CD-ROM and hard disk images to it with -sata and the port number (0-5). none: no SATA controller. ich9: Intel ICH9 in AHCI mode. Windows Vista and later and Linux come with a driver for it, Windows 2000 and XP need one from a floppy disk (F6 in Setup). There is no BIOS support but that of DOSBox-X itself: hard disks 2 to 5 of IMGMOUNT can be read with INT 13h and booted from, as with the other controllers. Needs the PCI bus (enable pci bus in the [dosbox] section). Not available in PC-98 mode.'
+        Default: none
+        Choices:
+        - none
+        - ich9
+      Irq:
+        Type: choice
+        Description: IRQ of the SATA controller. It can share it with other PCI devices.
+        Default: "11"
+        Choices:
+        - "5"
+        - "9"
+        - "10"
+        - "11"
+        - "12"
+        - "14"
+        - "15"
+  Usb1:
+    Options:
+      Type:
+        Type: choice
+        Description: "USB host controller to emulate. IMGMOUNT attaches CD-ROM and hard disk images to it as USB storage devices with -usb, the number of the controller (1 for [usb1], 2 for [usb2]) and that of the port, from 1: -usb 1:2 The Drive menu can unplug them and plug them in again while the guest runs. none: no USB controller. uhci: USB 1.1, as in the Intel PIIX4, with 2 ports. The guest's driver has more work with it. ohci: USB 1.1, NEC uPD9210, with up to 8 ports. ehci: USB 2.0, as in the Intel ICH4, with up to 8 ports. Much faster than the others, if the guest has a driver: Windows XP SP1, 2000 SP4 and later, and Linux. xhci: USB 3.0, NEC uPD720200, with up to 8 ports. Windows 8 and later and Linux come with a driver. USB 1.1 moves about 1 MB per second. Windows ME, 2000 and later and Linux come with the drivers, Windows 98 only with those of the controllers, not with one for storage devices. Needs the PCI bus (enable pci bus in the [dosbox] section). Not available in PC-98 mode."
+        Default: none
+        Choices:
+        - none
+        - uhci
+        - ohci
+        - ehci
+        - xhci
+      Tabletport:
+        Type: int
+        Description: "Port of this controller, from 1, to attach a USB tablet to. 0 = no tablet. The tablet is a pointing device with absolute coordinates: the guest's cursor is where the host's cursor is over the window, without capturing the mouse and without a driver for DOSBox-X, also in the graphical part of Windows XP Setup. Before the guest's USB driver uses it the mouse works as without it."
+        Default: "0"
+      Irq:
+        Type: choice
+        Description: IRQ of the USB controller. It can share it with other PCI devices.
+        Default: "11"
+        Choices:
+        - "5"
+        - "9"
+        - "10"
+        - "11"
+        - "12"
+        - "14"
+        - "15"
+  Usb2:
+    Options:
+      Type:
+        Type: choice
+        Description: "USB host controller to emulate. IMGMOUNT attaches CD-ROM and hard disk images to it as USB storage devices with -usb, the number of the controller (1 for [usb1], 2 for [usb2]) and that of the port, from 1: -usb 1:2 The Drive menu can unplug them and plug them in again while the guest runs. none: no USB controller. uhci: USB 1.1, as in the Intel PIIX4, with 2 ports. The guest's driver has more work with it. ohci: USB 1.1, NEC uPD9210, with up to 8 ports. ehci: USB 2.0, as in the Intel ICH4, with up to 8 ports. Much faster than the others, if the guest has a driver: Windows XP SP1, 2000 SP4 and later, and Linux. xhci: USB 3.0, NEC uPD720200, with up to 8 ports. Windows 8 and later and Linux come with a driver. USB 1.1 moves about 1 MB per second. Windows ME, 2000 and later and Linux come with the drivers, Windows 98 only with those of the controllers, not with one for storage devices. Needs the PCI bus (enable pci bus in the [dosbox] section). Not available in PC-98 mode."
+        Default: none
+        Choices:
+        - none
+        - uhci
+        - ohci
+        - ehci
+        - xhci
+      Tabletport:
+        Type: int
+        Description: "Port of this controller, from 1, to attach a USB tablet to. 0 = no tablet. The tablet is a pointing device with absolute coordinates: the guest's cursor is where the host's cursor is over the window, without capturing the mouse and without a driver for DOSBox-X, also in the graphical part of Windows XP Setup. Before the guest's USB driver uses it the mouse works as without it."
+        Default: "0"
+      Irq:
+        Type: choice
+        Description: IRQ of the USB controller. It can share it with other PCI devices.
+        Default: "11"
+        Choices:
+        - "5"
+        - "9"
+        - "10"
+        - "11"
+        - "12"
+        - "14"
+        - "15"
